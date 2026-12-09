@@ -44,7 +44,3 @@ does not satisfy peer ranges like gridjs-angular's `gridjs: ^6.1.1`.
 
 The package installs into `node_modules/gridjs`, so imports, `gridjs/l10n`, the theme CSS path and packages that
 depend on `gridjs` see no difference.
-
-## Before the first push
-
-`repository` in `package.json` still points to grid-js/gridjs. Point it at this fork once it exists on GitHub.

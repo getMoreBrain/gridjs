@@ -21,7 +21,7 @@
     "jquery"
   ],
   "homepage": "https://gridjs.io",
-  "repository": "https://github.com/grid-js/gridjs",
+  "repository": "https://github.com/getMoreBrain/gridjs",
   "types": "dist/index.d.ts",
   "files": [
     "dist/*",
