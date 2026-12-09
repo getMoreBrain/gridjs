@@ -34,6 +34,24 @@ class NumberProcessor extends PipelineProcessor<number, { acc: number }> {
   }
 }
 
+class TypedNumberProcessor extends PipelineProcessor<number, { acc: number }> {
+  constructor(readonly type: ProcessorType, props: { acc: number }) {
+    super(props);
+  }
+  _process(data: number): number | Promise<number> {
+    return data + this.props.acc;
+  }
+}
+
+// Each call waits until the test resolves it, like a slow server request.
+class DeferredNumberProcessor extends TypedNumberProcessor {
+  calls: (() => void)[] = [];
+  _process(data: number): Promise<number> {
+    const result = data + this.props.acc;
+    return new Promise((resolve) => this.calls.push(() => resolve(result)));
+  }
+}
+
 describe('Pipeline', () => {
   it('should init with value', () => {
     const pipeline = new Pipeline();
@@ -237,5 +255,105 @@ describe('Pipeline', () => {
     expect(d1).toBe(7);
     expect(d2).toBe(7);
     expect(d3).toBe(11);
+  });
+
+  it('should reprocess the steps after an unregistered processor', async () => {
+    const transformer = new TypedNumberProcessor(ProcessorType.Transformer, {
+      acc: 10,
+    });
+    const pipeline = new Pipeline([
+      new TypedNumberProcessor(ProcessorType.Extractor, { acc: 1 }),
+      transformer,
+      new TypedNumberProcessor(ProcessorType.Limit, { acc: 100 }),
+    ]);
+
+    expect(await pipeline.process(0)).toBe(111);
+
+    pipeline.unregister(transformer);
+
+    expect(await pipeline.process(0)).toBe(101);
+  });
+});
+
+describe('Pipeline changed while processing', () => {
+  // Lets the pipeline reach the pending step, then resolves it
+  async function resolvePending(processor: DeferredNumberProcessor) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    processor.calls.splice(0).forEach((resolve) => resolve());
+  }
+
+  it('should process a processor registered during a run', async () => {
+    const extractor = new DeferredNumberProcessor(ProcessorType.Extractor, {
+      acc: 1,
+    });
+    const pipeline = new Pipeline([
+      extractor,
+      new TypedNumberProcessor(ProcessorType.Limit, { acc: 100 }),
+    ]);
+
+    const first = pipeline.process(0);
+    // e.g. the search plugin mounting while the data is still loading
+    pipeline.register(
+      new TypedNumberProcessor(ProcessorType.Filter, { acc: 10 }),
+    );
+    await resolvePending(extractor);
+    expect(await first).toBe(101);
+
+    const second = pipeline.process(0);
+    await resolvePending(extractor);
+    expect(await second).toBe(111);
+  });
+
+  it('should reprocess a processor whose props changed during a run', async () => {
+    const transformer = new TypedNumberProcessor(ProcessorType.Transformer, {
+      acc: 10,
+    });
+    const limit = new DeferredNumberProcessor(ProcessorType.Limit, {
+      acc: 100,
+    });
+    const pipeline = new Pipeline([
+      new TypedNumberProcessor(ProcessorType.Extractor, { acc: 1 }),
+      transformer,
+      limit,
+    ]);
+
+    const initial = pipeline.process(0);
+    await resolvePending(limit);
+    expect(await initial).toBe(111);
+
+    limit.setProps({ acc: 200 });
+    const first = pipeline.process(0);
+    // changed after the first run has processed it
+    transformer.setProps({ acc: 20 });
+    await resolvePending(limit);
+    expect(await first).toBe(211);
+
+    const second = pipeline.process(0);
+    await resolvePending(limit);
+    expect(await second).toBe(221);
+  });
+
+  it('should not cache the output of a run that finishes after a newer run', async () => {
+    const server = new DeferredNumberProcessor(ProcessorType.ServerFilter, {
+      acc: 1,
+    });
+    const pipeline = new Pipeline([
+      server,
+      new TypedNumberProcessor(ProcessorType.Limit, { acc: 100 }),
+    ]);
+
+    const older = pipeline.process(0);
+    // e.g. a new search keyword while the first request is in flight
+    server.setProps({ acc: 2 });
+    const newer = pipeline.process(0);
+    const [resolveOlder, resolveNewer] = server.calls.splice(0);
+
+    resolveNewer();
+    expect(await newer).toBe(102);
+    resolveOlder();
+    await older;
+
+    expect(await pipeline.process(0)).toBe(102);
+    expect(server.calls).toHaveLength(0);
   });
 });

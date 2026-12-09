@@ -48,6 +48,9 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
   // processors list and will be used to invalidate the cache
   // -1 means all new processors should be processed
   private lastProcessorIndexUpdated = -1;
+  // bumped whenever a processor is added, removed or updated, or the cache
+  // is cleared, so a run can tell if its results are stale when it finishes
+  private version = 0;
 
   constructor(steps?: PipelineProcessor<unknown, unknown>[]) {
     super();
@@ -63,6 +66,7 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
   clearCache(): void {
     this.cache = new Map<string, object>();
     this.lastProcessorIndexUpdated = -1;
+    this.version++;
   }
 
   /**
@@ -126,6 +130,8 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
     const subSteps = this._steps.get(processor.type);
 
     if (subSteps && subSteps.length) {
+      // the processors after this one now get a different input
+      this.setLastProcessorIndex(processor);
       this._steps.set(
         processor.type,
         subSteps.filter((proc) => proc != processor),
@@ -213,6 +219,7 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
    */
   async process(data?: R): Promise<R> {
     const lastProcessorIndexUpdated = this.lastProcessorIndexUpdated;
+    const version = this.version;
     const steps = this.steps;
 
     let prev = data;
@@ -227,7 +234,11 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
           // This is to ensure that we always have correct and up to date
           // data from processors and also to skip them when necessary
           prev = (await processor.process(prev)) as R;
-          this.cache.set(processor.id, prev);
+
+          // a newer run may already have cached the current result
+          if (this.version === version) {
+            this.cache.set(processor.id, prev);
+          }
         } else {
           // cached results already exist
           prev = this.cache.get(processor.id) as R;
@@ -242,8 +253,12 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
       throw e;
     }
 
-    // means the pipeline is up to date
-    this.lastProcessorIndexUpdated = steps.length;
+    // means the pipeline is up to date, unless the processors changed during
+    // this run: then lastProcessorIndexUpdated already points at the first
+    // processor the next run has to process again
+    if (this.version === version) {
+      this.lastProcessorIndexUpdated = steps.length;
+    }
 
     // triggers the afterProcess callbacks with the results
     this.emit('afterProcess', prev);
@@ -269,6 +284,7 @@ class Pipeline<R> extends EventEmitter<PipelineEvents<R>> {
     processor: PipelineProcessor<T, P>,
   ): void {
     const processorIndex = this.findProcessorIndexByID(processor.id);
+    this.version++;
 
     if (this.lastProcessorIndexUpdated > processorIndex) {
       this.lastProcessorIndexUpdated = processorIndex;
