@@ -3,6 +3,17 @@
 [![All Contributors](https://img.shields.io/badge/all_contributors-5-orange.svg?style=flat-square)](#contributors-)
 <!-- ALL-CONTRIBUTORS-BADGE:END -->
 
+> **`@gmb/gridjs` is Grid.js 6.2.0 with one fix, published by Get More Brain.**
+> A processor that is registered, removed or updated while the pipeline is processing is no longer
+> marked as processed, so the next run no longer passes `undefined` to the next step
+> ([grid-js/gridjs#1458](https://github.com/grid-js/gridjs/issues/1458)). Everything else is 6.2.0.
+>
+> Install it under the original name, so `gridjs`, `gridjs/l10n` and packages that depend on `gridjs` keep working:
+>
+> ```sh
+> npm install gridjs@npm:@gmb/gridjs@6.2.1
+> ```
+
 <p align="center">
     <a href="https://gridjs.io" target="_blank">
         <img src="https://gridjs.io/img/logo/text_large.png" height="200" alt="Grid.js" />

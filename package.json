@@ -1,9 +1,12 @@
 {
-  "name": "gridjs",
-  "version": "6.2.0",
-  "description": "Advanced table plugin",
+  "name": "@gmb/gridjs",
+  "version": "6.2.1",
+  "description": "Grid.js 6.2.0 with a pipeline fix (grid-js/gridjs#1458)",
   "author": "Afshin Mehrabani <afshin.meh@gmail.com>",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "grid",
     "table",
